@@ -1,8 +1,9 @@
+import {makeImportedWagon} from './vehicle-import.js';
 /** Mud Trails · original VAZ-2104-inspired wagon mesh, built in metres. No ripped models, images or runtime downloads. */
 export function createVehicle(T,options={}){
-  const root=new T.Group();root.name='VAZ-2104 · original station wagon';
+  const root=new T.Group();root.name='VAZ-2104 by sMoKi · rigged for Mud Trails';
   const body=new T.Group();body.name='Wagon body and cabin';body.position.y=-.60;root.add(body);
-  const mud={value:.045};let carriedMud=.045;
+  const initialMud=Number.isFinite(options.initialMud)?Math.min(.96,Math.max(.045,options.initialMud)):.045, mud={value:initialMud};let carriedMud=initialMud;
   const M=(c,r=.64,m=.0,o={})=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,...o});
   const mats={paint:M(options.color??0xa2ad82,.38,.30,{side:T.DoubleSide}),trim:M(0x22252a,.60,.04),
     chrome:M(0xa4aaac,.28,.63),black:M(0x151719,.85,.02),rubber:M(0x232421,.92),tread:M(0x34322b,.97),
@@ -43,7 +44,8 @@ export function createVehicle(T,options={}){
     function finish(){const out={};for(const [k,b] of sets){const g=new BufferGeometry();g.setAttribute('position',new Float32BufferAttribute(b.p,3));g.setAttribute('normal',new Float32BufferAttribute(b.n,3));g.computeBoundingSphere();const mesh=new T.Mesh(g,mats[k]);mesh.name=group.name+'/'+k;mesh.castShadow=!['glass','lensline','marker','stitch'].includes(k);mesh.receiveShadow=true;if(k==='glass')mesh.renderOrder=2;group.add(mesh);out[k]=mesh}return out}
     return {add,box,tube,quad,tri,finish};
   }
-  const b=batches(body),{box,tube,quad}=b;
+  const outerBatch=batches(body),cabinGroup=new T.Group();cabinGroup.name='Modelled 3D interior';body.add(cabinGroup);
+  let b=outerBatch,{box,tube,quad}=b;
   const F=-1.145,R=1.279,Z0=-1.99,Z1=2.085;
   const zSet=[Z0,-1.90,-1.68,-.8,-.69,-.40,.22,.72,.90,1.71,1.97,Z1];
   const archR=.358, archY=.325;
@@ -115,6 +117,7 @@ export function createVehicle(T,options={}){
   for(let i=0;i<4;i++)digit('2104'[i],.263+i*.037,.820,2.082,.012);
   tube('black',[-.30,.931,1.958],[.05,1.018,1.893],.008,6);tube('trim',[-.08,.988,1.910],[.285,1.061,1.863],.012,6);
   for(let x of [-.48,.18]){tube('trim',[x,.929,-.740],[x+.19,.977,-.684],.007,6);tube('black',[x+.08,.960,-.704],[x+.43,1.014,-.649],.013,6);}
+  b=batches(cabinGroup);({box,tube,quad}=b);
   // Cabin: two reclining front seats, full-width bench, luggage shelf and moulded dash.
   box('cabin',0,.554,1.564,1.35,.08,.75);box('black',0,.835,1.598,1.35,.032,.741,.022);
   for(const x of [-.337,.337]){box('cloth',x,.565,-.038,.489,.128,.473,-.052);box('cloth',x,.760,.183,.467,.396,.115,-.14);box('cloth',x,1.022,.224,.248,.158,.081,-.13);for(const dx of [-.154,.154])box('stitch',x+dx,.753,.120,.010,.32,.013,-.14);}
@@ -133,6 +136,7 @@ export function createVehicle(T,options={}){
   // Upright steering wheel on a raked column mounted behind the instrument cluster.
   const steering=new T.Group();steering.name='Steering wheel';steering.position.set(-.338,.833,-.365);steering.rotation.x=-.34;body.add(steering);const ring=new T.Group();steering.add(ring);const wb=batches(ring);
   wb.add('black',new T.TorusGeometry(.159,.012,8,32),0,0,0,1,1,1);wb.box('trim',0,0,0,.103,.047,.044);for(const a of [.09,Math.PI-.09,Math.PI*1.50])wb.tube('black',[0,0,0],[.153*Math.cos(a),.153*Math.sin(a),0],.011,7);wb.finish();tube('trim',[-.338,.815,-.387],[-.338,.792,-.501],.036,12);
+  b.finish();b=outerBatch;({box,tube,quad}=b);
   // Silhouette below the sill: exhaust, rear solid axle, diff and protective crossmember.
   tube('chrome',[.32,.195,-.71],[.30,.184,1.531],.021,8);tube('trim',[.30,.19,1.531],[.38,.205,2.067],.025,8);box('black',0,.283,F,1.19,.075,.140);
   b.add('black',new T.SphereGeometry(1,12,8),0,.280,R,.153,.117,.13);tube('trim',[-.646,.292,R],[.646,.292,R],.038,10);
@@ -156,18 +160,25 @@ export function createVehicle(T,options={}){
   }w.finish();
   const wheels=[],anchors=[[-.6825,F],[.6825,F],[-.6605,R],[.6605,R]];
   for(let i=0;i<4;i++){const pivot=new T.Group();pivot.name=['FL','FR','RL','RR'][i]+' suspension';const rot=(i===0?proto:proto.clone());rot.name=['FL','FR','RL','RR'][i]+' spin';pivot.position.set(anchors[i][0],-.305,anchors[i][1]);pivot.add(rot);root.add(pivot);wheels.push({pivot,rot})}
+  // Default to the real licensed asset. A separate original mesh remains a regression fallback.
+  const useImported=options.procedural!==true, external=useImported;
+  if(useImported){for(const m of body.children)if(m.isMesh)m.visible=false;glassGroup.visible=false;for(const x of wheels)for(const m of x.rot.children)m.visible=false;}
+  const art=useImported?makeImportedWagon(T,body,wheels,dirt,options):null;
+  const config={tires:'road',suspension:'stock',rack:'stock'};let lampOn=false,brakeOn=false,reverseOn=false;
+  function setTuning(p={}){if(['road','at','mud'].includes(p.tires))config.tires=p.tires;if(['raised','stock'].includes(p.suspension))config.suspension=p.suspension;if(['expedition','stock'].includes(p.rack))config.rack=p.rack;art?.setTires(config.tires)}
+  function setLights(on,br=brakeOn,rev=reverseOn){lampOn=!!on;brakeOn=!!br;reverseOn=!!rev;art?.setLights(lampOn,brakeOn,reverseOn);mats.head.emissiveIntensity=lampOn?1.35:.18;mats.brake.emissiveIntensity=brakeOn?1.45:.1;}
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n)),num=(n,x=0)=>Number.isFinite(n)?n:x;
   function update(st={},dt=1/60){
-    const ww=st.wheels||[],speed=num(st.speed);for(let i=0;i<4;i++){const w=ww[i]||{},pair=wheels[i];pair.pivot.position.y=-.305+clamp(num(w.compression),-.09,.15);pair.pivot.rotation.y=i<2?clamp(num(w.steer,num(st.steer)),-.8,.8):0;pair.rot.rotation.x=num(w.spin,num(st.wheelSpin,pair.rot.rotation.x-speed*clamp(num(dt),0,.12)/.295));}
+    const ww=st.wheels||[],speed=num(st.speed);for(let i=0;i<4;i++){const w=ww[i]||{},pair=wheels[i];pair.pivot.position.y=-.305-clamp(num(st.rideLift),0,.12)+clamp(num(w.compression),-.095,.18);pair.pivot.rotation.y=i<2?clamp(num(w.steer,num(st.steer)),-.8,.8):0;pair.rot.rotation.x=num(w.spin,num(st.wheelSpin,pair.rot.rotation.x-speed*clamp(num(dt),0,.12)/.295));}
     ring.rotation.z=5.3*clamp(num(ww[0]?.steer,num(st.steer)),-.75,.75);const t=clamp(num(dt),0,.12),soil=clamp(num(st.mud),0,1),splash=clamp(num(st.water),0,1);
     // Mud sprayed from rotating tyres stays on the vehicle when leaving the patch;
     // fording washes it off gradually. Never couple these visual values to grip.
     const movement=Math.min(1.7,Math.abs(speed)*.20+Math.abs(num(st.slip))*.42);
     carriedMud=clamp(carriedMud+t*movement*(soil*.34*(1.-carriedMud)-splash*.12*carriedMud),.045,.96);mud.value=carriedMud;
     mats.brake.emissiveIntensity=st.braking||st.brake>.05?1.45:.10;
-    const head=st.headlights??options.headlights; mats.head.emissiveIntensity=head?1.0:.18;
+    const head=st.headlights??options.headlights??lampOn;setLights(head,st.braking||st.brake>.06,st.reversing||speed<-.15);
   }
-  function setCockpit(on){if(glassMeshes.glass)glassMeshes.glass.visible=!on;}
+  function setCockpit(on){if(art&&art.window)art.window.visible=!on;if(glassMeshes.glass)glassMeshes.glass.visible=!on;}
   const allUnique=new Set();root.traverse(o=>{if(o.geometry)allUnique.add(o.geometry)});cube.dispose();for(const g of cyl.values())g.dispose();
-  return {root,update,setCockpit,cockpitEye:{x:-.345,y:.58,z:-.21},wheels,modelSource:'Original procedural 2104-style estate; no extracted or downloaded vehicle assets',dispose(){for(const g of allUnique)g.dispose();for(const m of Object.values(mats))m.dispose();}};
+  return {root,update,setCockpit,setTuning,setLights,tuning:config,cockpitEye:{x:-.345,y:.58,z:-.21},wheels,modelSource:art?'VAZ-2104 FREE by sMoKi · CC BY 4.0 · downloaded from official Objaverse': 'Original procedural fallback',modelCredit:art?.source,dispose(){art?.dispose();for(const g of allUnique)if(!g.userData.sharedWagon)g.dispose();for(const m of Object.values(mats))m.dispose();}};
 }

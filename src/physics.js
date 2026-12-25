@@ -12,14 +12,16 @@ const cap1=x=>clamp(n(x),0,1), smooth=v=>v/(1+Math.abs(v));
 export const vehicleSpec=Object.freeze({massKg:MASS,wheelbase:WB,frontTrack:1.365,rearTrack:1.321,wheelRadius:R,rideHeight:RIDE,drivetrain:'RWD',dt:DT,frontZ:-SF,rearZ:-SR});
 
 export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:0}){
+  const upgrades={tires:0,suspension:0,winch:0,engine:0};let lift=0,kSpring=1,kDamp=1,markTick=0;
+  function setUpgrades(o={}){for(const name of Object.keys(upgrades))if(Number.isFinite(o[name]))upgrades[name]=Math.round(clamp(o[name],0,3));lift=upgrades.suspension*.038;kSpring=1+upgrades.suspension*.075;kDamp=1+upgrades.suspension*.065;s.rideLift=lift;return {...upgrades};}
   const start={x:n(spawn.x),z:n(spawn.z),yaw:n(spawn.yaw,n(spawn.heading))};
   const wheels=XS.map((lx,i)=>({name:['FL','FR','RL','RR'][i],localX:lx,localZ:-FS[i],radius:R,
     x:0,y:0,z:0,spin:0,steer:0,contact:true,compression:0,travel:REST[i],slip:0,slipRatio:0,
     springVelocity:0,normalLoad:MASS*G/4,omega:0,sink:0,mud:0,water:0,traction:1,groundY:0,
-    _raw:REST[i],_wx:0,_wz:0,_d:0,_u:0,_v:0,_side:0,_fwd:0,_cs:1,_sn:0,_grip:.85}));
+    rutDepth:0,deformation:0,_bridge:false,_prevMarkX:NaN,_prevMarkZ:NaN,_raw:REST[i],_wx:0,_wz:0,_d:0,_u:0,_v:0,_side:0,_fwd:0,_cs:1,_sn:0,_grip:.85}));
   const s={wheels,x:start.x,y:RIDE,z:start.z,yaw:start.yaw,heading:start.yaw,pitch:0,roll:0,
     speed:0,speedKmh:0,vx:0,vy:0,vz:0,yawRate:0,pitchRate:0,rollRate:0,time:0,
-    rpm:860,gear:1,low:false,steer:0,wheelSpin:0,slip:0,mud:0,water:0,stuck:0,
+    upgrades,rideLift:0,rutDepth:0,maxRutDepth:0,cargoMass:0,towMass:0,effectiveMass:MASS,wetness:0,rpm:860,gear:1,low:false,steer:0,wheelSpin:0,slip:0,mud:0,water:0,stuck:0,
     winching:false,winchAnchor:null,winchForce:0,collision:false,collisionCount:0,recoveryCount:0,
     distance:0,travelled:0,verticalG:1,needsRecovery:false,grounded:4,brake:0,throttle:0,handbrake:false,
     reversing:false,surface:'dirt',speedAbs:0};
@@ -27,13 +29,14 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
   let safe={...start};const pose={};
   function ground(x,z){
     const p=terrain.sample?.(x,z)||terrain.surface?.(x,z)||{};
-    return {h:n(p.height,n(p.y,Number.NaN)),mud:cap1(p.mud),water:clamp(n(p.water),0,2),grip:clamp(n(p.grip,.86-.53*cap1(p.mud)),.05,1.55)};
+    return {rd:clamp(n(p.rutDepth),0,.26),off:clamp(n(p.deformation),-.26,.06),bridge:!!p.onBridge,h:n(p.height,n(p.y,Number.NaN)),mud:cap1(p.mud),water:clamp(n(p.water),0,2),grip:clamp(n(p.grip,.86-.53*cap1(p.mud)),.05,1.55)};
   }
   function sample(w,i){
     const f=FS[i],lx=XS[i],ax=f*pose.fx+lx*pose.rx,az=f*pose.fz+lx*pose.rz;
     w._wx=ax;w._wz=az;w.x=s.x+ax;w.z=s.z+az;
     const p=ground(w.x,w.z);w.groundY=Number.isFinite(p.h)?p.h:n(terrain.height?.(w.x,w.z));
-    w.mud=p.mud;w.water=p.water;w._grip=p.grip;
+    w._bridge=p.bridge;w.rutDepth=p.bridge?0:p.rd;w.deformation=p.bridge?0:p.off;
+    w.mud=p.bridge?p.mud:clamp(p.mud+p.mud*(1-p.mud)*s.wetness*.50,0,1);w.water=p.water;w._grip=p.grip;
   }
   function orient(){
     pose.fx=-Math.sin(s.yaw);pose.fz=-Math.cos(s.yaw);pose.rx=-pose.fz;pose.rz=pose.fx;
@@ -44,13 +47,14 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
       time:0,rpm:860,gear:1,low:false,steer:0,wheelSpin:0,slip:0,mud:0,water:0,stuck:0,winching:false,winchAnchor:null,
       winchForce:0,distance:0,travelled:0,collision:false,collisionCount:0,recoveryCount:0,needsRecovery:false,grounded:4,verticalG:1,
       reversing:false,brake:0,throttle:0,handbrake:false,surface:'dirt',speedAbs:0});
+    s.rutDepth=0;s.maxRutDepth=0;s.cargoMass=0;s.towMass=0;s.effectiveMass=MASS;s.wetness=0;markTick=0;
     acc=steerInput=shiftTime=shiftGuard=stuckTime=lastSafe=hitGuard=0;gear=1;safe={x,z,yaw:h};orient();
-    wheels.forEach((w,i)=>{sample(w,i);Object.assign(w,{omega:0,spin:0,steer:0,sink:0,slip:0,slipRatio:0,springVelocity:0,contact:true,_d:0,normalLoad:K[i]*REST[i],traction:w._grip});});
+    wheels.forEach((w,i)=>{sample(w,i);Object.assign(w,{omega:0,spin:0,steer:0,sink:0,slip:0,slipRatio:0,springVelocity:0,contact:true,_d:0,_prevMarkX:NaN,_prevMarkZ:NaN,normalLoad:K[i]*REST[i],traction:w._grip});});
     const hh=wheels.map(w=>w.groundY),hf=(hh[0]+hh[1])/2,hr=(hh[2]+hh[3])/2;
     s.pitch=clamp(Math.atan2(hf-hr,WB),-.60,.60);
     s.roll=clamp(Math.atan2((hh[0]+hh[2]-hh[1]-hh[3])*.5,1.343),-.52,.52);
-    s.y=RIDE+(hf*(-SR)+hr*SF)/WB;
-    wheels.forEach((w,i)=>{w.y=w.groundY+R;w._raw=clamp(REST[i]+(w.groundY+RIDE-s.y)-FS[i]*Math.sin(s.pitch)+XS[i]*Math.sin(s.roll),0,MAX_BUMP);w.travel=w._raw;w.compression=w.travel-REST[i];});
+    s.y=RIDE+lift+(hf*(-SR)+hr*SF)/WB;
+    wheels.forEach((w,i)=>{w.y=w.groundY+R;w._raw=clamp(REST[i]/kSpring+(w.groundY+RIDE+lift-s.y)-FS[i]*Math.sin(s.pitch)+XS[i]*Math.sin(s.roll),0,MAX_BUMP);w.travel=w._raw;w.compression=w.travel-REST[i]/kSpring;});
     s.mud=wheels.reduce((a,w)=>a+w.mud,0)*.25;s.water=wheels.reduce((a,w)=>a+w.water,0)*.25;return s;
   }
   function recover(){const d=s.distance,t=s.time,count=s.collisionCount,rc=s.recoveryCount+1;reset(safe);s.distance=d;s.travelled=d;s.time=t;lastSafe=t;s.collisionCount=count;s.recoveryCount=rc;return s;}
@@ -70,7 +74,12 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
       if(s.x!==x){s.x=x;s.vx=0;} if(s.z!==z){s.z=z;s.vz=0;}}
   }
   function tick(input){
-    const dt=DT;orient();s.time+=dt;hitGuard=Math.max(0,hitGuard-dt);
+    const dt=DT;orient();s.time+=dt;
+    s.wetness=cap1(input.wetness??input.rain); const tires=upgrades.tires/3;
+    const cargo=clamp(n(input.cargoMass),0,250),tow=clamp(n(input.towMass),0,1800),pull=input.towForce;
+    const coupled=!!pull&&Number.isFinite(pull.x)&&Number.isFinite(pull.z),supported=MASS+cargo;
+    const effective=supported+(coupled?0:tow*.76),inertial=effective/MASS;
+    s.cargoMass=cargo;s.towMass=tow;s.effectiveMass=effective;hitGuard=Math.max(0,hitGuard-dt);
     let u=s.vx*pose.fx+s.vz*pose.fz,v=s.vx*pose.rx+s.vz*pose.rz;
     const absU=Math.abs(u),absV=Math.hypot(s.vx,s.vz);
     const throttle=cap1(input.throttle),foot=cap1(input.brake),hb=input.handbrake?1:0;
@@ -92,26 +101,27 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
     const targetRPM=clamp(Math.max(floor,rpmWheel),800,5680);
     s.rpm+=(targetRPM-s.rpm)*(1-Math.exp(-dt*9.5));
     const tractionCut=1-.96*clamp((rpmWheel-5200)/520,0,1);
-    const peakNm=109*(.73+.27*Math.max(0,1-Math.abs(s.rpm-3300)/2700));
+    const peakNm=109*(1+.035*upgrades.engine)*(.73+.27*Math.max(0,1-Math.abs(s.rpm-3300)/2700));
     let driveNm=gas*peakNm*ratio*.86*tractionCut*(shiftTime>0?.13:1)*(rev?-1:1);
     if(gas<.06&&Math.abs(u)>.4)driveNm-=Math.sign(u)*(5+.002*Math.max(0,s.rpm-900))*ratio*.78;
-    let fY=-MASS*G,pitchM=0,rollM=0,fX=0,fZ=0,yawM=0,mud=0,water=0,touch=0;
+    let fY=-supported*G,pitchM=cargo*G*.74,rollM=0,fX=0,fZ=0,yawM=0,mud=0,water=0,touch=0;
     const P=Math.sin(s.pitch),L=Math.sin(s.roll);
     for(let i=0;i<4;i++){
       const w=wheels[i];sample(w,i);mud+=w.mud;water+=w.water;
       // Soft material supports the tyre below the visible surface; driven wheelspin excavates a shallow rut.
       const slow=1/(1+.18*absU),wheelspin=clamp(Math.abs(w.omega*R-w._u)/4,0,1);
-      const sinkTarget=w.mud*w.mud*(.021+slow*(.052+.065*wheelspin+.018*clamp(w.water/.4,0,1)));
-      w.sink+=(sinkTarget-w.sink)*(1-Math.exp(-dt*(sinkTarget>w.sink?2.5:5)));
+      const sinkTarget=(1-clamp(w.rutDepth/.18,0,.76))*(1-.20*tires)*w.mud*w.mud*(.021+slow*(.052+.065*wheelspin+.018*clamp(w.water/.4,0,1)));
+      if(w._bridge)w.sink=0; // A rigid deck immediately supports the wheel; no inherited soft-soil sink.
+      else w.sink+=(sinkTarget-w.sink)*(1-Math.exp(-dt*(sinkTarget>w.sink?2.5:5)));
       const gy=w.groundY-w.sink,mount=s.y+P*FS[i]-L*XS[i];
-      const raw=gy+RIDE+REST[i]-mount;
+      const raw=gy+RIDE+lift+REST[i]/kSpring-mount;
       const vel=clamp((raw-w._raw)/dt,-3.0,3.0);w._raw=raw;
-      const c=Math.max(0,raw),over=Math.max(0,c-.162);
+      const c=Math.max(0,raw),over=Math.max(0,c-(.162+.012*upgrades.suspension));
       w.springVelocity=c>0?vel:0;w.contact=raw>=-.002;
-      w.travel=clamp(raw,0,MAX_BUMP);w.compression=w.travel-REST[i];
-      w.y=w.contact?gy+R:mount-(RIDE-R+REST[i]);
+      w.travel=clamp(raw,0,MAX_BUMP+upgrades.suspension*.012);w.compression=w.travel-REST[i]/kSpring;
+      w.y=w.contact?gy+R:mount-(RIDE-R+lift+REST[i]/kSpring);
       const damp=vel>=0?2250:3150;
-      w.normalLoad=w.contact?clamp(K[i]*c+damp*vel+520000*over*over,0,15500):0;
+      w.normalLoad=w.contact?clamp(K[i]*kSpring*c+damp*kDamp*vel+520000*over*over,0,15500):0;
       if(w.contact)touch++;
       // Ackermann on the front axle; common steer + independent inner/outer radian angles.
       let turn=0;if(i<2&&Math.abs(delta)>.0001){const r=WB/Math.tan(Math.abs(delta));turn=Math.sign(delta)*Math.atan(WB/Math.max(.9,r-Math.sign(delta)*XS[i]));}
@@ -133,9 +143,11 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
       const free=w.omega+tq*stepT,brNm=brake*(rear?445:810)+(rear?hb*950:0),brImpulse=brNm*stepT;
       const braked=toward(free,0,brImpulse),resBr=Math.max(0,brImpulse-Math.abs(free));
       const rel=braked*R-w._u;
-      const wet=clamp(w.water/.70,0,1),mu=clamp(w._grip*(1-.17*wet)*(1-.10*w.mud*wheelspinFactor(rel)),.065,1.45);
+      const wet=clamp(w.water/.70,0,1),rut=clamp(w.rutDepth/.19,0,1),loose=w.mud;
+      const rubber=1+tires*(.52*loose-.035*(1-loose)); // road tyres retain a small advantage on hard dry track.
+      const mu=clamp(w._grip*rubber*(1-.17*wet)*(1-.105*s.wetness)*(1-.10*loose*wheelspinFactor(rel))*(1-.23*rut*(1-.48*tires)),.065,1.45);
       const maxF=load*mu;
-      const stiff=4100*(1-.45*w.mud),long=stiff*rel/(1+dt*stiff*((braked===0&&resBr>.01?0:R*R/WHEEL_I)+1/(.27*MASS)));
+      const stiff=4100*(1-.45*w.mud),long=stiff*rel/(1+dt*stiff*((braked===0&&resBr>.01?0:R*R/WHEEL_I)+1/(.27*effective)));
       const corner=-load*mu*4.8*Math.atan2(w._v,Math.max(Math.abs(w._u),2.6));
       // An elliptical tyre force limit shares the available grip between braking and turning.
       const lat=corner*(rear&&hb?.50:1),ellipse=Math.hypot(long,lat/.95);
@@ -147,7 +159,7 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
       w.slip=cap1(Math.max(Math.abs(w.slipRatio)*.70,Math.abs(w._v)/(2+Math.abs(w._u))));w.traction=mu;
       slip=Math.max(slip,rear?w.slip:w.slip*.7);
       const digging=clamp(w.sink/.11,0,1.3);
-      const resist=-load*(.014+.059*w.mud+.053*w.mud*digging+.093*wet)*smooth(w._u/.29);
+      const resist=-load*(.014+(.059*w.mud+.053*w.mud*digging+.064*rut)*(1-.2*tires)+.093*wet)*smooth(w._u/.29);
       const add=F+resist;
       const wx=-w._sn*add+w._cs*side,wz=-w._cs*add-w._sn*side;
       fX+=wx;fZ+=wz;yawM+=w._wz*wx-w._wx*wz;
@@ -155,16 +167,20 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
     }
     mud*=.25;water*=.25;s.slip=slip;s.mud=mud;s.water=water;s.grounded=touch;
     s.surface=water>.14?'water':mud>.42?'mud':'dirt';
-    const gs=MASS*G/(1+du*du+dv*dv)*touch*.25;
+    const gs=supported*G/(1+du*du+dv*dv)*touch*.25;
     fX-=gs*(du*pose.fx+dv*pose.rx);fZ-=gs*(du*pose.fz+dv*pose.rz);
+    // Optional two-way hitch reaction at rear. With no follower-force provider use mass/rolling resistance, never both.
+    if(coupled){const hm=Math.hypot(pull.x,pull.z),k=hm>10400?10400/hm:1,tx=pull.x*k,tz=pull.z*k;
+      fX+=tx;fZ+=tz;yawM+=-1.82*(pose.fz*tx-pose.fx*tz);}
+    else if(tow>0){const dr=-tow*G*(.021+.070*mud+.07*water)*smooth(u/.32);fX+=dr*pose.fx;fZ+=dr*pose.fz;}
     const drag=(.52+12*water+2*mud)*absV;
     fX-=s.vx*drag;fZ-=s.vz*drag;
     // A taut line can only pull to an actual anchor; it is not a forward-speed bonus.
     const anc=input.winchAnchor;s.winching=false;s.winchForce=0;s.winchAnchor=null;
     if(input.winch&&anc&&Number.isFinite(anc.x+anc.z)){
       const ox=(s.x+1.65*pose.fx),oz=(s.z+1.65*pose.fz),dx=anc.x-ox,dz=anc.z-oz,d=Math.hypot(dx,dz);
-      if(d>1.15&&d<=28){const nx=dx/d,nz=dz/d,closing=s.vx*nx+s.vz*nz;
-        const pull=clamp((1.7-closing)*2950,0,5100)*clamp((d-1.15)/1.6,0,1);
+      if(d>1.15&&d<=28+upgrades.winch*4){const nx=dx/d,nz=dz/d,closing=s.vx*nx+s.vz*nz;
+        const pull=clamp((1.7-closing)*2950*(1+.20*upgrades.winch),0,5100*(1+.29*upgrades.winch))*clamp((d-1.15)/1.6,0,1);
         if(pull>1){fX+=nx*pull;fZ+=nz*pull;yawM+=(1.65*pose.fz*nx-1.65*pose.fx*nz)*pull;
           s.winching=true;s.winchForce=pull;s.winchAnchor=anc;}}
     }
@@ -172,20 +188,28 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
     // Only contact patches with braking torque reserve count, and a taut winch may still move the car.
     const hold=brake>.40||hb>0;
     const staticGrip=hold?wheels.reduce((sum,w,i)=>sum+w.normalLoad*w.traction*(brake>.40?brake:(i>=2?1:0)),0):0;
-    const park=hold&&touch===4&&absV<.18&&Math.abs(s.yawRate)<.22&&gas<.08&&!s.winching&&MASS*G*Math.hypot(du,dv)<.93*staticGrip;
-    s.vx+=dt*fX/MASS;s.vz+=dt*fZ/MASS;
+    const park=hold&&touch===4&&absV<.18&&Math.abs(s.yawRate)<.22&&gas<.08&&!s.winching&&supported*G*Math.hypot(du,dv)<.93*staticGrip;
+    s.vx+=dt*fX/effective;s.vz+=dt*fZ/effective;
     if(park){s.vx=0;s.vz=0;s.yawRate=0;yawM=0;for(const w of wheels)w.omega=0;}
-    s.vy+=dt*clamp(fY/MASS-.22*s.vy,-18,45);s.y+=s.vy*dt;
-    s.pitchRate+=dt*clamp(pitchM/IP-1.1*s.pitchRate,-23,23);s.rollRate+=dt*clamp(rollM/IR-1.6*s.rollRate,-40,40);
+    s.vy+=dt*clamp(fY/supported-.22*s.vy,-18,45);s.y+=s.vy*dt;
+    s.pitchRate+=dt*clamp(pitchM/(IP*(supported/MASS))-1.1*s.pitchRate,-23,23);s.rollRate+=dt*clamp(rollM/(IR*(supported/MASS))-1.6*s.rollRate,-40,40);
     s.pitch=clamp(s.pitch+s.pitchRate*dt,-.80,.80);s.roll=clamp(s.roll+s.rollRate*dt,-.83,.83);
     if(Math.abs(s.pitch)>.795)s.pitchRate*=.8;if(Math.abs(s.roll)>.825)s.rollRate*=.8;
-    s.yawRate+=dt*(yawM/IY-.14*s.yawRate);s.yawRate=clamp(s.yawRate,-3.25,3.25);
+    s.yawRate+=dt*(yawM/(IY*inertial)-.14*s.yawRate);s.yawRate=clamp(s.yawRate,-3.25,3.25);
     s.yaw=wrap(s.yaw+s.yawRate*dt);s.heading=s.yaw;s.x+=s.vx*dt;s.z+=s.vz*dt;
     orient();checkCollision();
     for(let i=0;i<4;i++){const w=wheels[i];w.x=s.x+XS[i]*pose.rx+FS[i]*pose.fx;w.z=s.z+XS[i]*pose.rz+FS[i]*pose.fz;
-      w.y=s.y+Math.sin(s.pitch)*FS[i]-Math.sin(s.roll)*XS[i]-(RIDE-R)+w.compression;}
+      w.y=s.y+Math.sin(s.pitch)*FS[i]-Math.sin(s.roll)*XS[i]-(RIDE-R+lift)+w.compression;}
     s.speed=s.vx*pose.fx+s.vz*pose.fz;s.speedAbs=Math.hypot(s.vx,s.vz);s.speedKmh=Math.abs(s.speed)*3.6;
-    s.distance+=s.speedAbs*dt;s.travelled=s.distance;s.verticalG=clamp(1+fY/(MASS*G),0,6);
+    s.distance+=s.speedAbs*dt;s.travelled=s.distance;s.verticalG=clamp(1+fY/(supported*G),0,6);
+    // Contacts excavate persistent soil at 12 Hz of simulation time, decoupled from render FPS.
+    s.rutDepth=(wheels[0].rutDepth+wheels[1].rutDepth+wheels[2].rutDepth+wheels[3].rutDepth)*.25;
+    s.maxRutDepth=Math.max(wheels[0].rutDepth,wheels[1].rutDepth,wheels[2].rutDepth,wheels[3].rutDepth);
+    if(++markTick>=10){markTick=0;const f=terrain.mudField;if(f){f.begin();
+      for(const w of wheels){if(w.contact&&!w._bridge&&w.normalLoad>40){
+        f.stamp({x:w.x,z:w.z,prevX:w._prevMarkX,prevZ:w._prevMarkZ,yaw:s.yaw+w.steer,soil:w.mud,load:w.normalLoad,slip:w.slip,water:w.water,width:.180+.030*tires,dt:10*DT});
+        w._prevMarkX=w.x;w._prevMarkZ=w.z;
+      }else {w._prevMarkX=NaN;w._prevMarkZ=NaN;}}f.end();}}
     s.wheelSpin=(wheels[2].spin+wheels[3].spin)*.5;
     stuckTime=gas>.55&&s.speedAbs<1&&mud>.42?Math.min(7,stuckTime+dt):Math.max(0,stuckTime-dt*2);
     s.stuck=clamp((stuckTime-1)/3,0,1);s.needsRecovery=s.stuck>.72||Math.abs(s.roll)>.62;
@@ -199,6 +223,6 @@ export function createVehiclePhysics(terrain, spawn=terrain.start||{x:0,z:0,yaw:
     return s;
   }
   reset(start);
-  return Object.freeze({state:s,spec:vehicleSpec,step:update,update,reset,recover});
+  return Object.freeze({state:s,spec:vehicleSpec,step:update,update,reset,recover,setUpgrades});
 }
 export const createPhysics=createVehiclePhysics;

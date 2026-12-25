@@ -1,7 +1,7 @@
 {
   "name": "mud-trails-mobile",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "An original offline off-road game for Android and mobile browsers.",
   "scripts": {"build":"node build.mjs","check":"node --check src/main.js && node --check build.mjs"},

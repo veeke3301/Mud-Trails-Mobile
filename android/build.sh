@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "$0")" && pwd)";root="$(cd "$here/.." && pwd)";ws="$(cd "$root/.." && pwd)"
-html="${1:-$root/dist/index.html}";out="${2:-$root/dist/Mud-Trails-Mobile-0.1.apk}"
+html="${1:-$root/dist/index.html}";out="${2:-$root/dist/Mud-Trails-Mobile-0.2.apk}"
 [[ -f "$html" && ! -L "$html" && "$out" == *.apk ]] || { echo 'Usage: build.sh index.html Output.apk';exit 64; }
 mkdir -p "$(dirname "$out")";out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
 tools="${MUD_ANDROID_TOOLS:-$ws/.qa-tools/android35}";bt="$tools/build-tools/android-15";platform="$tools/platform/android-35/android.jar"
@@ -18,6 +18,13 @@ mkdir "$tmp/classes" "$tmp/dex" "$tmp/assets";cp "$html" "$tmp/assets/index.html
 "$bt/aapt2" compile --dir "$here/res" -o "$tmp/resources.zip"
 "$bt/aapt2" link -I "$platform" --manifest "$here/AndroidManifest.xml" -A "$tmp/assets" "$tmp/resources.zip" -o "$tmp/resources.apk"
 src="$here/src/org/mudtrails/mobile/TrailActivity.java"
+# Optional: reuse unchanged DEX only from the exact verified original 0.1 APK.
+# The standalone clean-build default compiles source; the safe fast path pins both APK and source.
+if [[ -n "${MUD_BASE_APK:-}" ]]; then
+ [[ "$(sha256sum "$MUD_BASE_APK" | cut -d' ' -f1)" == "366a4543f45e97b5118cbe41cb43d9d1880dcb767deec0973273b2d851068b1d" ]]
+ [[ "$(sha256sum "$src" | cut -d' ' -f1)" == "85def02b314a0df75b8283560831e100c6ebb3812dedf79ee66d2915d5bbabec" ]]
+ unzip -p "$MUD_BASE_APK" classes.dex > "$tmp/dex/classes.dex"
+else
 if command -v javac >/dev/null && [[ ! -f "$tools/ecj.jar" ]];then
  javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$bt/core-lambda-stubs.jar" -d "$tmp/classes" "$src";
 else
@@ -25,6 +32,7 @@ else
 fi
 mapfile -t cls < <(find "$tmp/classes" -type f -name '*.class' | LC_ALL=C sort)
 "$bt/d8" --release --min-api 23 --lib "$platform" --output "$tmp/dex" "${cls[@]}"
+fi
 python3 - "$tmp" <<'PY'
 import sys,zipfile
 from pathlib import Path

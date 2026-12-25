@@ -1,0 +1,28 @@
+{
+  "html": "index.html",
+  "bytes": 2655662,
+  "sha256": "1ad246cbb13222a955e36a259555ad2c60eb2d7ce1b28a54a96b3784c1db84ef",
+  "sources": {
+    "package.json": "5255a0dc496ad92fff8710080d5eb9de8db43c7d7b83bc5ada163f17ad9c4fbc",
+    "package-lock.json": "183e93f0dbaef1d88d62c162c7e3c108954afc3e5a9ce0d7c4156d6b4ebd49bb",
+    "build.mjs": "ed0d577acb885a8b76ed247784d6e2a97c13a4789ddb837799eb985019334ff0",
+    "src/contracts.js": "3af82f8447ea616d09bae13e2f2ffa30bc341f1abdf43059db0f88b07808b04e",
+    "src/drive-fx.js": "487f78a407a6a5b4975a60f668d383262efc1dd765a0f7689f35525980bf2841",
+    "src/index.html": "3640ecb962e6a9c90b5426448d025f3942e4aa4ba346ed45d2f5ffcc0c6b6225",
+    "src/main.js": "b018953fa0d806d52888cd573b13de5eae2e453c0275c1dca901732529353744",
+    "src/mud.js": "d14afaab87127db32952ae16a4180d4a24476718df9d19c6ca20172e9e3c99f4",
+    "src/navigation.js": "e6d8cb1177e121b4927099e5a2f0038bd717e425c31000a5eff8e6c59d58ca63",
+    "src/physics.js": "11fa6f3300cca65cad072e512581ce100cd5ddea37f7e8bafe6ef5931d1c862c",
+    "src/terrain-art.js": "b7d09aacb6181cb8ef377117ce237634cbef9403b9a36a28e17bc00f5795538f",
+    "src/terrain.js": "89381704d9ef623c89a9a048ffce20927b4b2164ca7749815b4dfcc03cfd4510",
+    "src/tow-physics.js": "1d0c1729f29a0d4add0eefeb4888eac1659b47f2baf6e69b749422bdae8ff046",
+    "src/ui.css": "ce66800156aca9a475cd0bd37709144c59ac8e1c70088fe70ed31ec65f03d247",
+    "src/vehicle-import.js": "5e46ba9c6dbf1cfd86141570de5266a642e88fdc73f810e8a3639db7fc281bc9",
+    "src/vehicle.js": "425bbcb91a698147292e59980119cfca055f12ccc64172ee354508be9ca2073d",
+    "src/weather.js": "53b7425589e61125f1d8851236f090a13c64b73c84bb4b76970e03adcebd1956",
+    "assets/vaz2104-data.js": "41ec5bbd766c635148f3dfc9218da07f070ddff01582740f5a319d629c61b78e",
+    "assets/trail-icon.png": "95b65835c19329429052426c684d1e15f21ed39f4c0808809c9e12da2ead722f"
+  },
+  "embedded_vaz2104_author_credit": true,
+  "contains_local_model_maps": true
+}

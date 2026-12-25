@@ -1,0 +1,33 @@
+{
+  "name": "VAZ-2104 FREE",
+  "artist": "sMoKi",
+  "artist_profile": "https://sketchfab.com/vsevolod_smoki",
+  "author_listing": "https://sketchfab.com/3d-models/vaz-2104-free-ba563a31b4754a66a5f0e7f893145922",
+  "author_publication_time": "2021-05-14T17:09:00.800372",
+  "licence": "Creative Commons Attribution 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+  "listing_api": "https://api.sketchfab.com/v3/models/ba563a31b4754a66a5f0e7f893145922",
+  "objaverse_official_distribution": "https://huggingface.co/datasets/allenai/objaverse/",
+  "collection_licence": "ODC-By v1.0 (collection); individual asset CC BY 4.0",
+  "asset_url": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-047/ba563a31b4754a66a5f0e7f893145922.glb",
+  "asset_metadata": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/metadata/000-047.json.gz",
+  "member_id": "ba563a31b4754a66a5f0e7f893145922",
+  "member_license_code": "by",
+  "source_glb_sha256": "45525e64a67ffa049833aa4049a527a28e37e0798b80b5052cdc0fca0e3b37dd",
+  "source_length": 12491728,
+  "embedded_metadata_verified": {
+    "title": "VAZ-2104 FREE",
+    "author": "sMoKi (https://sketchfab.com/SevKa)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/vaz-2104-free-ba563a31b4754a66a5f0e7f893145922"
+  },
+  "converted_asset_sha256": "41ec5bbd766c635148f3dfc9218da07f070ddff01582740f5a319d629c61b78e",
+  "converted_bytes": 1538747,
+  "modifications": [
+    "flattened source transforms; calibrated metric scale/orientation and axle pivots",
+    "quantised positions, normals and UVs; preserved indexed authored triangles",
+    "resized/recompressed source material images to embedded WebP",
+    "rigged wheels, tread options and imported lights; original modeled interior and mud behavior",
+    "launcher icon is an original arrangement/render of adapted CC BY vehicle"
+  ]
+}
