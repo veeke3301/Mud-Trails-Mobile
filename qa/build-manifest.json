@@ -1,0 +1,21 @@
+{
+  "index_sha256": "cb93b1384e97270e3a19c326968c26e9d4e9c9985c53efe4c06f56b8b9fe33f6",
+  "bytes": 931386,
+  "sources": {
+    "src/main.js": "c6faa6a04f86fd427ad7af576d8754378038952ce369e1569daf6f9c6ad7c960",
+    "src/navigation.js": "a2bb5f7c03144dd88aa5a9a44861d4163a6ed2becd993e5d1124e6ac3b1e08ab",
+    "src/drive-fx.js": "487f78a407a6a5b4975a60f668d383262efc1dd765a0f7689f35525980bf2841",
+    "src/physics.js": "b987aa278d2268240191e6c2d57b86fda3d72c84809d82fda87a39e317a5e931",
+    "src/terrain.js": "c863e0706b46d7dd4333ddbeb341026c2edf0eb554e23176dcb24075723dff37",
+    "src/vehicle.js": "589c5120f81f5781461eed97ee5d55d9ae6d0891dded07e2812375604fa817c1",
+    "src/ui.css": "4e6721ab88ab2e2a9c11dad6dec4df1bb92b4ee23a607ad0116259dd0e060f40",
+    "src/index.html": "9928d0c177d976bb2b33d366115a6dca4b88f74a63aa1c96a2fad1b96b8541b0",
+    "build.mjs": "ed0d577acb885a8b76ed247784d6e2a97c13a4789ddb837799eb985019334ff0",
+    "package.json": "144279a11f416f7c7a37cfba8757092d6dfc9635d8ccbb3fd28ddf698c83bc54",
+    "package-lock.json": "c95999bac2dbc192a7979cef5894c3ec4186ccdc3e6592b5cc1aea8da5504842"
+  },
+  "external_html_imports": [],
+  "legal_notice": true,
+  "original_terrain_asset": true,
+  "inline_js_valid": true
+}
